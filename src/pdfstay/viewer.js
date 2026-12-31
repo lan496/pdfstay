@@ -59,14 +59,14 @@ async function copyReference(location, text = "", automatic = false) {
   quote.hidden = true;
   try {
     await navigator.clipboard.writeText(filename + " " + location + (text ? "\n> " + text : "") + "\n");
-    notice.textContent = location + " をコピーしました";
+    notice.textContent = "Copied " + location;
   } catch {
     if (automatic) {
-      quoteLabel.textContent = location + " を引用";
+      quoteLabel.textContent = "Quote " + location;
       quote.hidden = false;
       return;
     }
-    notice.textContent = "コピーできません。ブラウザの権限を確認してください";
+    notice.textContent = "Could not copy. Check the browser's clipboard permission.";
   }
   dismiss = setTimeout(() => { notice.textContent = ""; }, 1800);
 }
@@ -93,7 +93,7 @@ eventBus.on("textlayerrendered", ({ pageNumber }) => {
     if (left < 11 && /^\d+$/.test(label)) span.dataset.ref = "L" + label;
     else if (left > 84 && /^\(\d+\)$/.test(label)) span.dataset.ref = "Eq. " + label;
     else continue;
-    span.title = span.dataset.ref + " をコピー";
+    span.title = "Copy " + span.dataset.ref;
   }
 });
 
