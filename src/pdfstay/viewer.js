@@ -1,10 +1,39 @@
+/**
+ * The parts of the PDF.js viewer used here, declared by hand to match the pinned version.
+ *
+ * @typedef {{ div: HTMLElement }} PageView
+ * @typedef {{
+ *   container: HTMLElement,
+ *   currentPageNumber: number,
+ *   currentScaleValue: string,
+ *   getPageView(index: number): PageView,
+ * }} PDFViewer
+ * @typedef {{
+ *   on(name: "textlayerrendered", listener: (event: { pageNumber: number }) => void): void,
+ *   on(name: "documentinit" | "updateviewarea" | "pagesdestroy", listener: () => void): void,
+ * }} EventBus
+ * @typedef {{
+ *   initializedPromise: Promise<void>,
+ *   isInitialViewSet: boolean,
+ *   pagesCount: number,
+ *   eventBus: EventBus,
+ *   pdfViewer: PDFViewer,
+ *   viewsManager: { visibleView: number, switchView(view: number, forceOpen?: boolean): void },
+ *   open(args: { url: string }): Promise<void>,
+ * }} PDFViewerApplication
+ *
+ * @typedef {{ page: number, offset: number, left: number, scale: string, sidebar: number }} SavedView
+ */
+
+/** @type {{ filename: string, key: string }} */
 const { filename, key } = await fetch("/config.json", { cache: "no-store" }).then(r => r.json());
 document.title = filename + " — pdfstay";
-document.querySelector("p").textContent = "Waiting for " + filename + "…";
-const frame = document.querySelector("iframe");
+/** @type {HTMLElement} */ (document.querySelector("p")).textContent = "Waiting for " + filename + "…";
+const frame = /** @type {HTMLIFrameElement} */ (document.querySelector("iframe"));
+/** @type {Promise<PDFViewerApplication>} */
 const loaded = new Promise(resolve => {
   document.addEventListener("webviewerloaded", event => {
-    resolve(event.detail.source.PDFViewerApplication);
+    resolve(/** @type {CustomEvent} */ (event).detail.source.PDFViewerApplication);
   }, { once: true });
 });
 frame.src = "/web/viewer.html?file=";
@@ -14,11 +43,16 @@ const { eventBus, pdfViewer, viewsManager } = app;
 const container = pdfViewer.container;
 
 // Copy a citation on selection. PDF.js still handles ordinary Copy.
-const doc = frame.contentDocument;
-const quote = document.querySelector("button");
-const notice = document.querySelector("output");
-quote.querySelector("kbd").textContent = /Mac/.test(navigator.platform) ? "⌘↵" : "Ctrl+Enter";
+const doc = /** @type {Document} */ (frame.contentDocument);
+const quote = /** @type {HTMLButtonElement} */ (document.querySelector("button"));
+const quoteLabel = /** @type {HTMLElement} */ (quote.querySelector("span"));
+const quoteKeys = /** @type {HTMLElement} */ (quote.querySelector("kbd"));
+const notice = /** @type {HTMLOutputElement} */ (document.querySelector("output"));
+quoteKeys.textContent = /Mac/.test(navigator.platform) ? "⌘↵" : "Ctrl+Enter";
+/** @type {number | undefined} */
 let dismiss;
+
+/** @param {string} location */
 async function copyReference(location, text = "", automatic = false) {
   clearTimeout(dismiss);
   notice.textContent = "";
@@ -28,7 +62,7 @@ async function copyReference(location, text = "", automatic = false) {
     notice.textContent = location + " をコピーしました";
   } catch {
     if (automatic) {
-      quote.querySelector("span").textContent = location + " を引用";
+      quoteLabel.textContent = location + " を引用";
       quote.hidden = false;
       return;
     }
@@ -47,7 +81,9 @@ style.textContent = `
 doc.head.append(style);
 eventBus.on("textlayerrendered", ({ pageNumber }) => {
   const page = pdfViewer.getPageView(pageNumber - 1).div;
-  for (const span of page.querySelectorAll(".textLayer > span")) {
+  /** @type {NodeListOf<HTMLElement>} */
+  const spans = page.querySelectorAll(".textLayer > span");
+  for (const span of spans) {
     const left = parseFloat(span.style.left);
     const label = span.textContent;
     if (label === String(pageNumber) && parseFloat(span.style.top) > 92) {
@@ -60,10 +96,17 @@ eventBus.on("textlayerrendered", ({ pageNumber }) => {
     span.title = span.dataset.ref + " をコピー";
   }
 });
+
+/** @param {Element} element */
+function pageNumberOf(element) {
+  return /** @type {HTMLElement} */ (element.closest(".page")).dataset.pageNumber;
+}
+
 container.addEventListener("click", event => {
-  const label = event.target.closest("[data-ref]");
+  /** @type {HTMLElement | null} */
+  const label = /** @type {Element} */ (event.target).closest("[data-ref]");
   if (!label) return;
-  copyReference("p." + label.closest(".page").dataset.pageNumber + " " + label.dataset.ref);
+  copyReference("p." + pageNumberOf(label) + " " + label.dataset.ref);
 });
 
 function copySelection(automatic = false) {
@@ -74,18 +117,20 @@ function copySelection(automatic = false) {
   const last = range.endContainer.parentElement?.closest(".textLayer");
   if (!first || !last) return;
   const rect = range.getBoundingClientRect();
-  let location = "p." + first.closest(".page").dataset.pageNumber;
+  let location = "p." + pageNumberOf(first);
   if (first !== last) {
-    location += "–" + last.closest(".page").dataset.pageNumber;
+    location += "–" + pageNumberOf(last);
   } else {
-    const refs = [...first.querySelectorAll("[data-ref]")].filter(label => {
+    /** @type {NodeListOf<HTMLElement>} */
+    const labels = first.querySelectorAll("[data-ref]");
+    const refs = [...labels].filter(label => {
       const box = label.getBoundingClientRect();
       return box.bottom > rect.top && box.top < rect.bottom;
     });
-    const lines = refs.filter(el => el.dataset.ref.startsWith("L"));
+    const lines = refs.filter(el => el.dataset.ref?.startsWith("L"));
     if (lines.length) {
       location += " " + lines[0].dataset.ref;
-      if (lines.length > 1) location += "–" + lines.at(-1).textContent;
+      if (lines.length > 1) location += "–" + lines[lines.length - 1].textContent;
     } else if (refs.length === 1) {
       location += " " + refs[0].dataset.ref;
     }
@@ -99,14 +144,15 @@ quote.addEventListener("mousedown", event => event.preventDefault());
 quote.addEventListener("click", () => copySelection());
 // Wait for a completed selection. Clicking the toolbar or dismissing an
 // existing selection must not write that selection to the clipboard again.
-let before;
+/** @type {Range | null} */
+let before = null;
 container.addEventListener("pointerdown", () => {
   const selection = doc.getSelection();
-  before = selection.rangeCount ? selection.getRangeAt(0) : null;
+  before = selection?.rangeCount ? selection.getRangeAt(0) : null;
 });
 container.addEventListener("pointerup", event => {
   const selection = doc.getSelection();
-  if (event.button === 0 && !selection.isCollapsed && selection.getRangeAt(0) !== before) {
+  if (event.button === 0 && selection && !selection.isCollapsed && selection.getRangeAt(0) !== before) {
     copySelection(true);
   }
 });
@@ -117,12 +163,13 @@ doc.addEventListener("keydown", event => {
 });
 const hideQuote = () => { quote.hidden = true; };
 doc.addEventListener("pointerdown", hideQuote);
-doc.addEventListener("selectionchange", () => { if (doc.getSelection().isCollapsed) hideQuote(); });
+doc.addEventListener("selectionchange", () => { if (doc.getSelection()?.isCollapsed) hideQuote(); });
 container.addEventListener("scroll", hideQuote);
 eventBus.on("pagesdestroy", hideQuote);
 
 // PDF.js normally remembers positions by PDF fingerprint, which changes on build.
-let saved = JSON.parse(localStorage.getItem(key));
+/** @type {SavedView | null} */
+let saved = JSON.parse(localStorage.getItem(key) ?? "null");
 let restoring = true;
 eventBus.on("documentinit", () => {
   if (saved) {
@@ -147,6 +194,7 @@ eventBus.on("updateviewarea", () => {
   localStorage.setItem(key, JSON.stringify(saved));
 });
 
+/** @type {string | undefined} */
 let revision;
 async function refresh() {
   try {

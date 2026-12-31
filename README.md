@@ -58,3 +58,10 @@ The browser tests generate their own PDFs in Chromium and use a mock clipboard.
 uv run --no-project --with playwright playwright install chromium
 uv run --no-project --with . --with playwright python -m unittest discover -s tests -v
 ```
+
+With Node.js installed, type-check the browser script, which carries its types
+in JSDoc comments and needs no build step.
+
+```sh
+npx -p typescript@7.1.2 tsc -p .
+```
