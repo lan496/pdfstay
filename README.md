@@ -4,6 +4,8 @@ Read a PDF in your browser while you edit its source. When the file changes,
 pdfstay reopens it at the same page, scroll position and zoom level. Select
 text to copy a passage with its location for a review comment.
 
+![Editing a Typst draft while pdfstay keeps the page in place, then selecting a sentence to copy it with its page and line numbers](docs/demo.gif)
+
 ## Run
 
 From this checkout, with Python 3.10 or later and [uv](https://docs.astral.sh/uv/), run
