@@ -26,7 +26,7 @@ class ViewerTest(unittest.TestCase):
             })
         """)
 
-    def build_pdf(self, revision):
+    def build_pdf(self, revision, tagged=False):
         page = self.browser.new_page()
         page.set_content(f"""
             <style>
@@ -44,7 +44,7 @@ class ViewerTest(unittest.TestCase):
             <section>Last page</section>
         """)
         other = self.pdf.with_suffix(".tmp")
-        page.pdf(path=other, prefer_css_page_size=True)
+        page.pdf(path=other, prefer_css_page_size=True, tagged=tagged)
         other.replace(self.pdf)
         page.close()
 
@@ -76,6 +76,13 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(
             self.page.request.get(self.page.url + "another.pdf").status, 404
         )
+
+    def test_references_in_tagged_pdf(self):
+        self.build_pdf("tagged", tagged=True)
+        self.open_viewer()
+        for ref in ["L42", "Eq. (7)"]:
+            self.viewer.locator(f'[data-ref="{ref}"]').click()
+            self.assertEqual(self.page.evaluate("copied"), f"main.pdf p.2 {ref}\n")
 
     def test_quotes_and_reload(self):
         self.pdf = self.pdf.with_name("draft #1.pdf")

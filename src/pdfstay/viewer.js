@@ -82,7 +82,7 @@ doc.head.append(style);
 eventBus.on("textlayerrendered", ({ pageNumber }) => {
   const page = pdfViewer.getPageView(pageNumber - 1).div;
   /** @type {NodeListOf<HTMLElement>} */
-  const spans = page.querySelectorAll(".textLayer > span");
+  const spans = page.querySelectorAll(".textLayer span:not(.markedContent)");
   for (const span of spans) {
     const left = parseFloat(span.style.left);
     const label = span.textContent;
