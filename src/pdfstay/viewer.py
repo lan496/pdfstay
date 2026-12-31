@@ -65,7 +65,11 @@ class Preview(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def end_headers(self):
-        if self.path.partition("?")[0] == "/main.pdf":
+        route = self.path.partition("?")[0]
+        if route == "/viewer.js":
+            # Installed files can share one mtime, so revalidation misses upgrades.
+            self.send_header("Cache-Control", "no-store")
+        elif route == "/main.pdf":
             name = quote(self.pdf.name)
             self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{name}")
             self.send_header("Cache-Control", "no-store")
@@ -75,6 +79,8 @@ class Preview(SimpleHTTPRequestHandler):
         route = path.partition("?")[0]
         if route == "/":
             return str(Path(__file__).with_suffix(".html"))
+        if route == "/viewer.js":
+            return str(Path(__file__).with_suffix(".js"))
         if route == "/main.pdf" and self.pdf.is_file():
             return str(self.pdf)
         return super().translate_path(path)
