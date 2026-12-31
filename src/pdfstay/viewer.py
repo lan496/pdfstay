@@ -4,17 +4,20 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import ClassVar
 from urllib.parse import quote
 from urllib.request import urlopen
 from zipfile import ZipFile
 
-ROOT = Path(__file__).resolve().parents[1]
 VERSION = "6.5.438"
 SHA256 = "55138aa33b5f1f6f68809895338b947f395f344eb6381d424b2420d6daa6a844"
-VIEWER = ROOT / "build" / f"pdfjs-{VERSION}"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "pdfstay"
+VIEWER = CACHE / f"pdfjs-{VERSION}"
 
 
 def prepare_viewer():
@@ -25,12 +28,22 @@ def prepare_viewer():
         archive = response.read()
     if hashlib.sha256(archive).hexdigest() != SHA256:
         raise ValueError("Unexpected SHA-256 for the PDF.js release")
-    with ZipFile(io.BytesIO(archive)) as files:
-        files.extractall(VIEWER)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=CACHE) as tmp, ZipFile(io.BytesIO(archive)) as files:
+        files.extractall(tmp)
+        try:
+            Path(tmp).rename(VIEWER)
+        except OSError:
+            # Another instance may have finished the same download first.
+            if not (VIEWER / "web/viewer.html").is_file():
+                raise
 
 
 class Preview(SimpleHTTPRequestHandler):
-    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".mjs": "text/javascript"}
+    extensions_map: ClassVar[dict[str, str]] = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".mjs": "text/javascript",
+    }
 
     def __init__(self, *args, pdf, view_key, **kwargs):
         self.pdf = pdf
@@ -39,7 +52,9 @@ class Preview(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/config.json":
-            data = json.dumps({"filename": self.pdf.name, "key": self.view_key}).encode()
+            data = json.dumps(
+                {"filename": self.pdf.name, "key": self.view_key}
+            ).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
@@ -74,7 +89,7 @@ class Preview(SimpleHTTPRequestHandler):
             self.send_response_only(404)
         else:
             self.send_response_only(200)
-            self.send_header("ETag", f'"{info.st_mtime_ns}"')
+            self.send_header("ETag", f'"{info.st_mtime_ns}-{info.st_size}"')
         self.end_headers()
 
 
@@ -82,13 +97,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path, help="PDF to watch, which may not exist yet")
     parser.add_argument(
-        "--port", type=int, default=8002, help="local port (default 8002, 0 for any free port)"
+        "--port",
+        type=int,
+        default=8002,
+        help="local port (default 8002, 0 for any free port)",
     )
-    parser.add_argument("--view-key", help="browser storage key for the reading position")
+    parser.add_argument(
+        "--view-key", help="browser storage key for the reading position"
+    )
     args = parser.parse_args()
     pdf = args.file.expanduser().absolute()
     if pdf.suffix.lower() != ".pdf" or (pdf.exists() and not pdf.is_file()):
         parser.error("expected a PDF file")
+    if not 0 <= args.port <= 65535:
+        parser.error("port must be between 0 and 65535")
     view_key = args.view_key or "pdfstay:" + hashlib.sha256(bytes(pdf)).hexdigest()
     prepare_viewer()
     handler = partial(Preview, pdf=pdf, view_key=view_key)

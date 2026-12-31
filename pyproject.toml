@@ -1,0 +1,21 @@
+[build-system]
+requires = ["uv_build>=0.9,<0.15"]
+build-backend = "uv_build"
+
+[project]
+name = "pdfstay"
+version = "0.1.0"
+description = "A local browser PDF viewer that keeps your place across rebuilds"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+
+[project.scripts]
+pdfstay = "pdfstay.viewer:main"
+
+[project.urls]
+Repository = "https://github.com/lan496/pdfstay"
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "README.md" }, { file = "src/pdfstay/*" }]
